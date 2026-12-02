@@ -453,8 +453,12 @@ func (l *Limiter) SetHeader(header string, entries []string) *Limiter {
 // GetHeader is thread-safe way of getting entries of 1 HTTP header.
 func (l *Limiter) GetHeader(header string) []string {
 	l.RLock()
-	entriesAsGoCache := l.headers[header]
+	entriesAsGoCache, found := l.headers[header]
 	l.RUnlock()
+
+	if !found {
+		return nil
+	}
 
 	return entriesAsGoCache.Keys()
 }
@@ -546,8 +550,12 @@ func (l *Limiter) SetContextValue(contextValue string, entries []string) *Limite
 // GetContextValue is thread-safe way of getting 1 Context value entry.
 func (l *Limiter) GetContextValue(contextValue string) []string {
 	l.RLock()
-	entriesAsGoCache := l.contextValues[contextValue]
+	entriesAsGoCache, found := l.contextValues[contextValue]
 	l.RUnlock()
+
+	if !found {
+		return nil
+	}
 
 	return entriesAsGoCache.Keys()
 }
