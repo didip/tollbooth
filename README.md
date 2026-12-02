@@ -137,6 +137,9 @@ func main() {
     lmt.SetTokenBucketExpirationTTL(time.Hour)
     ```
 
+    A custom TTL counts from when the token bucket was created.
+    Without one, a token bucket is freed once it has been unused long enough to fully refill, which does not change rate limiting.
+
     Basic auth users, header entries and context value entries never expire.
     Remove them with `RemoveBasicAuthUsers`, `RemoveHeaderEntries` and `RemoveContextValuesEntries`.
 
