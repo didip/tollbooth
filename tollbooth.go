@@ -371,6 +371,9 @@ func HTTPMiddleware(lmt *limiter.Limiter) func(http.Handler) http.Handler {
 			default:
 				if httpError := LimitByRequest(lmt, w, r); httpError != nil {
 					lmt.ExecOnLimitReached(w, r)
+					if lmt.GetOverrideDefaultResponseWriter() {
+						return
+					}
 					w.Header().Add("Content-Type", lmt.GetMessageContentType())
 					w.WriteHeader(httpError.StatusCode)
 					w.Write([]byte(httpError.Message)) //nolint:gosec // not much we can do here with failed write
