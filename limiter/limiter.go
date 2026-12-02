@@ -2,6 +2,7 @@
 package limiter
 
 import (
+	"math"
 	"net/http"
 	"sync"
 	"time"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/didip/tollbooth/v8/internal/time/rate"
 )
+
+const defaultExpirationTTL = 87600 * time.Hour
 
 // New is a constructor for Limiter.
 func New(generalExpirableOptions *ExpirableOptions) *Limiter {
@@ -29,9 +32,8 @@ func New(generalExpirableOptions *ExpirableOptions) *Limiter {
 		lmt.generalExpirableOptions = &ExpirableOptions{}
 	}
 
-	// Default for DefaultExpirationTTL is 10 years.
 	if lmt.generalExpirableOptions.DefaultExpirationTTL <= 0 {
-		lmt.generalExpirableOptions.DefaultExpirationTTL = 87600 * time.Hour
+		lmt.generalExpirableOptions.DefaultExpirationTTL = defaultExpirationTTL
 	}
 
 	lmt.tokenBuckets = cache.NewCache[string, *rate.Limiter]().WithTTL(lmt.generalExpirableOptions.DefaultExpirationTTL)
@@ -606,6 +608,18 @@ func (l *Limiter) limitReachedWithTokenBucketTTL(key string, tokenBucketTTL time
 	l.Lock()
 	defer l.Unlock()
 
+	if tokenBucketTTL == defaultExpirationTTL {
+		if idleTTL, ok := idleTokenBucketTTL(lmtMax, lmtBurst); ok {
+			tokenBucket, found := l.tokenBuckets.Get(key)
+			if !found {
+				tokenBucket = rate.NewLimiter(rate.Limit(lmtMax), lmtBurst)
+			}
+			l.tokenBuckets.Set(key, tokenBucket, idleTTL)
+
+			return !tokenBucket.Allow()
+		}
+	}
+
 	if _, found := l.tokenBuckets.Get(key); !found {
 		l.tokenBuckets.Set(
 			key,
@@ -620,6 +634,21 @@ func (l *Limiter) limitReachedWithTokenBucketTTL(key string, tokenBucketTTL time
 	}
 
 	return !expiringMap.Allow()
+}
+
+// idleTokenBucketTTL returns how long a token bucket must stay unused before it has fully refilled,
+// plus a margin. A bucket idle that long is identical to a new one, so it can be freed safely.
+func idleTokenBucketTTL(maxRequests float64, burst int) (time.Duration, bool) {
+	if maxRequests <= 0 || math.IsInf(maxRequests, 0) || math.IsNaN(maxRequests) {
+		return 0, false
+	}
+
+	refillSeconds := float64(max(burst, 0)) / maxRequests
+	if refillSeconds >= defaultExpirationTTL.Seconds() {
+		return 0, false
+	}
+
+	return time.Duration(math.Ceil(refillSeconds*float64(time.Second))) + time.Second, true
 }
 
 // LimitReached returns a bool indicating if the Bucket identified by key ran out of tokens.
