@@ -155,6 +155,10 @@ func ShouldSkipLimiter(lmt *limiter.Limiter, r *http.Request) bool {
 		requestContextValuesDefinedInLimiter = false
 
 		for contextKey, contextValues := range lmtContextValues {
+			if len(contextValues) == 0 && r.Context().Value(contextKey) != nil {
+				requestContextValuesDefinedInLimiter = true
+				continue
+			}
 			for _, contextValue := range contextValues {
 				if fmt.Sprintf("%v", r.Context().Value(contextKey)) == contextValue {
 					requestContextValuesDefinedInLimiter = true
@@ -243,10 +247,10 @@ func BuildKeys(lmt *limiter.Limiter, r *http.Request) [][]string {
 	contextValuesToLimit := [][]string{}
 	if lmtContextValuesIsSet {
 		for contextKey, contextValues := range lmtContextValues {
-			reqContextValue := fmt.Sprintf("%v", r.Context().Value(contextKey))
-			if reqContextValue == "" {
+			if r.Context().Value(contextKey) == nil {
 				continue
 			}
+			reqContextValue := fmt.Sprintf("%v", r.Context().Value(contextKey))
 
 			if len(contextValues) == 0 {
 				// If context values are empty, rate-limit all request containing contextKey.
