@@ -36,7 +36,7 @@ jobs:
       - name: set up go
         uses: actions/setup-go@v5
         with:
-          go-version: stable
+          go-version-file: tools/go.mod
           cache-dependency-path: tools/go.sum
 
       - name: golangci-lint
