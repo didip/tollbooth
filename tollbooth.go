@@ -34,10 +34,10 @@ func setRateLimitResponseHeaders(lmt *limiter.Limiter, w http.ResponseWriter, to
 }
 
 // NewLimiter is a convenience function to limiter.New.
-func NewLimiter(max float64, tbOptions *limiter.ExpirableOptions) *limiter.Limiter {
+func NewLimiter(maxRequests float64, tbOptions *limiter.ExpirableOptions) *limiter.Limiter {
 	return limiter.New(tbOptions).
-		SetMax(max).
-		SetBurst(int(math.Max(1, max)))
+		SetMax(maxRequests).
+		SetBurst(int(math.Max(1, maxRequests)))
 }
 
 // LimitByKeys keeps track number of request made by keys separated by pipe.

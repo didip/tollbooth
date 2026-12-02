@@ -179,9 +179,9 @@ func (l *Limiter) GetContextValueEntryExpirationTTL() time.Duration {
 }
 
 // SetMax is thread-safe way of setting maximum number of requests to limit per second.
-func (l *Limiter) SetMax(max float64) *Limiter {
+func (l *Limiter) SetMax(maxRequests float64) *Limiter {
 	l.Lock()
-	l.max = max
+	l.max = maxRequests
 	l.Unlock()
 
 	return l
