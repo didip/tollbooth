@@ -1,6 +1,7 @@
 package tollbooth
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -206,5 +207,62 @@ func Test_Issue91_BrokenSetMethod_BlockPost(t *testing.T) {
 
 	if limitReachedCounter == 0 {
 		t.Fatalf("Should have reached limit. Limit reached counter: %d", limitReachedCounter)
+	}
+}
+
+func secondRequestStatus(handler http.Handler, req *http.Request) int {
+	handler.ServeHTTP(httptest.NewRecorder(), req)
+	rr := httptest.NewRecorder()
+	handler.ServeHTTP(rr, req)
+	return rr.Code
+}
+
+// See: https://github.com/didip/tollbooth/pull/117
+func Test_PR117_ContextValueMatchIsLimited(t *testing.T) {
+	lmt := NewLimiter(1, nil).
+		SetIPLookup(limiter.IPLookup{Name: "RemoteAddr"}).
+		SetContextValue("access-level", []string{"basic"})
+
+	handler := LimitHandler(lmt, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+
+	req, _ := http.NewRequest("GET", "/", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
+	//nolint:revive,staticcheck // limiter.SetContextValue requires string as a key
+	req = req.WithContext(context.WithValue(req.Context(), "access-level", "basic"))
+
+	if status := secondRequestStatus(handler, req); status != http.StatusTooManyRequests {
+		t.Fatalf("Expected %v status code. Got: %v", http.StatusTooManyRequests, status)
+	}
+}
+
+// See: https://github.com/didip/tollbooth/pull/117
+func Test_PR117_ContextValueEmptyListLimits(t *testing.T) {
+	lmt := NewLimiter(1, nil).
+		SetIPLookup(limiter.IPLookup{Name: "RemoteAddr"}).
+		SetContextValue("access-level", []string{})
+
+	handler := LimitHandler(lmt, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+
+	req, _ := http.NewRequest("GET", "/", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
+	//nolint:revive,staticcheck // limiter.SetContextValue requires string as a key
+	req = req.WithContext(context.WithValue(req.Context(), "access-level", "premium"))
+
+	if status := secondRequestStatus(handler, req); status != http.StatusTooManyRequests {
+		t.Fatalf("Expected %v status code. Got: %v", http.StatusTooManyRequests, status)
+	}
+}
+
+// See: https://github.com/didip/tollbooth/pull/118
+func Test_PR118_LimitHandlerDefaultIPLookup(t *testing.T) {
+	lmt := NewLimiter(1, nil)
+
+	handler := LimitHandler(lmt, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+
+	req, _ := http.NewRequest("GET", "/", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
+
+	if status := secondRequestStatus(handler, req); status != http.StatusTooManyRequests {
+		t.Fatalf("Expected %v status code. Got: %v", http.StatusTooManyRequests, status)
 	}
 }
