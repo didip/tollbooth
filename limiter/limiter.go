@@ -189,6 +189,7 @@ func (l *Limiter) GetContextValueEntryExpirationTTL() time.Duration {
 }
 
 // SetMax is thread-safe way of setting maximum number of requests to limit per second.
+// A max of zero or less disables limiting.
 func (l *Limiter) SetMax(maxRequests float64) *Limiter {
 	l.Lock()
 	l.max = maxRequests
@@ -605,6 +606,11 @@ func (l *Limiter) RemoveContextValuesEntries(contextValue string, entriesForRemo
 func (l *Limiter) limitReachedWithTokenBucketTTL(key string, tokenBucketTTL time.Duration) bool {
 	lmtMax := l.GetMax()
 	lmtBurst := l.GetBurst()
+
+	if lmtMax <= 0 {
+		return false
+	}
+
 	l.Lock()
 	defer l.Unlock()
 
