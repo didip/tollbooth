@@ -27,7 +27,6 @@ linters:
           - gosec
         text: Errors unhandled
     paths:
-      - internal/time/rate
       - third_party$
       - builtin$
       - examples$
