@@ -126,7 +126,7 @@ func main() {
 
 2. Compose your own middleware by using `LimitByKeys()`.
 
-3. Header entries and basic auth users can expire over time (to conserve memory).
+3. Token buckets can expire over time (to conserve memory).
 
     ```go
     import "time"
@@ -135,13 +135,10 @@ func main() {
 
     // Set a custom expiration TTL for token bucket.
     lmt.SetTokenBucketExpirationTTL(time.Hour)
-
-    // Set a custom expiration TTL for basic auth users.
-    lmt.SetBasicAuthExpirationTTL(time.Hour)
-
-    // Set a custom expiration TTL for header entries.
-    lmt.SetHeaderEntryExpirationTTL(time.Hour)
     ```
+
+    Basic auth users, header entries and context value entries never expire.
+    Remove them with `RemoveBasicAuthUsers`, `RemoveHeaderEntries` and `RemoveContextValuesEntries`.
 
 4. Upon rejection, the following HTTP response headers are available to users:
 
