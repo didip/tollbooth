@@ -1,6 +1,7 @@
 package limiter
 
 import (
+	"math"
 	"testing"
 	"time"
 )
@@ -178,5 +179,93 @@ func TestDeleteExpiredTokenBuckets(t *testing.T) {
 
 	if size := lmt.tokenBuckets.Len(); size != 0 {
 		t.Errorf("Expired token buckets should be deleted. Remaining: %v", size)
+	}
+}
+
+func TestDefaultConfigFreesIdleTokenBuckets(t *testing.T) {
+	lmt := New(nil).SetMax(100).SetBurst(1)
+
+	lmt.LimitReached("idle-client")
+	time.Sleep(1500 * time.Millisecond)
+	lmt.LimitReached("new-client")
+
+	if size := lmt.tokenBuckets.Len(); size != 1 {
+		t.Errorf("Idle token bucket should be freed once it has fully refilled. Buckets: %v", size)
+	}
+}
+
+func TestDefaultConfigKeepsRefillingTokenBuckets(t *testing.T) {
+	lmt := New(nil).SetMax(1).SetBurst(5)
+
+	for i := 0; i < 5; i++ {
+		lmt.LimitReached("busy-client")
+	}
+	time.Sleep(1 * time.Second)
+	lmt.LimitReached("new-client")
+
+	if size := lmt.tokenBuckets.Len(); size != 2 {
+		t.Errorf("Token bucket that has not fully refilled should be kept. Buckets: %v", size)
+	}
+}
+
+func TestDefaultConfigKeepsLimitingContinuousClient(t *testing.T) {
+	maxRequests := 10.0
+	burst := 1
+	lmt := New(nil).SetMax(maxRequests).SetBurst(burst)
+
+	allowed := 0
+	start := time.Now()
+	for time.Since(start) < 1500*time.Millisecond {
+		if !lmt.LimitReached("busy-client") {
+			allowed++
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	limit := burst + int(math.Ceil(maxRequests*time.Since(start).Seconds())) + 1
+	if allowed > limit {
+		t.Errorf("Continuous client should stay limited. Allowed: %v, limit: %v", allowed, limit)
+	}
+}
+
+func TestDefaultConfigZeroRateKeepsTokenBuckets(t *testing.T) {
+	lmt := New(nil).SetMax(0).SetBurst(1)
+
+	lmt.LimitReached("client")
+	time.Sleep(100 * time.Millisecond)
+	lmt.LimitReached("new-client")
+
+	if size := lmt.tokenBuckets.Len(); size != 2 {
+		t.Errorf("Token buckets that never refill should be kept. Buckets: %v", size)
+	}
+}
+
+func TestConfiguredDefaultExpirationTTLExpiresFromCreation(t *testing.T) {
+	lmt := New(&ExpirableOptions{DefaultExpirationTTL: 500 * time.Millisecond}).SetMax(1).SetBurst(1)
+
+	lmt.LimitReached("busy-client")
+	time.Sleep(100 * time.Millisecond)
+	if !lmt.LimitReached("busy-client") {
+		t.Fatal("Second request within the TTL should reach the limit.")
+	}
+
+	time.Sleep(600 * time.Millisecond)
+	if lmt.LimitReached("busy-client") {
+		t.Error("Token bucket should expire 500ms after it was created, even while in use.")
+	}
+}
+
+func TestConfiguredTokenBucketExpirationTTLExpiresFromCreation(t *testing.T) {
+	lmt := New(nil).SetMax(1).SetBurst(1).SetTokenBucketExpirationTTL(500 * time.Millisecond)
+
+	lmt.LimitReached("busy-client")
+	time.Sleep(100 * time.Millisecond)
+	if !lmt.LimitReached("busy-client") {
+		t.Fatal("Second request within the TTL should reach the limit.")
+	}
+
+	time.Sleep(600 * time.Millisecond)
+	if lmt.LimitReached("busy-client") {
+		t.Error("Token bucket should expire 500ms after it was created, even while in use.")
 	}
 }
