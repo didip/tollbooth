@@ -228,15 +228,27 @@ func TestDefaultConfigKeepsLimitingContinuousClient(t *testing.T) {
 	}
 }
 
-func TestDefaultConfigZeroRateKeepsTokenBuckets(t *testing.T) {
+func TestZeroRateNeverLimits(t *testing.T) {
 	lmt := New(nil).SetMax(0).SetBurst(1)
 
-	lmt.LimitReached("client")
-	time.Sleep(100 * time.Millisecond)
-	lmt.LimitReached("new-client")
+	for i := 0; i < 10; i++ {
+		if lmt.LimitReached("client") {
+			t.Fatalf("N(%v) request should not reach the limit when max is 0.", i)
+		}
+	}
 
-	if size := lmt.tokenBuckets.Len(); size != 2 {
-		t.Errorf("Token buckets that never refill should be kept. Buckets: %v", size)
+	if size := lmt.tokenBuckets.Len(); size != 0 {
+		t.Errorf("No token bucket should be stored when max is 0. Buckets: %v", size)
+	}
+}
+
+func TestNegativeRateNeverLimits(t *testing.T) {
+	lmt := New(nil).SetMax(-1).SetBurst(1)
+
+	for i := 0; i < 10; i++ {
+		if lmt.LimitReached("client") {
+			t.Fatalf("N(%v) request should not reach the limit when max is negative.", i)
+		}
 	}
 }
 
