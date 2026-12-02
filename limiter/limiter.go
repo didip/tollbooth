@@ -130,6 +130,9 @@ func (l *Limiter) GetTokenBucketExpirationTTL() time.Duration {
 }
 
 // SetBasicAuthExpirationTTL is thread-safe way of setting custom basic auth expiration TTL.
+//
+// Deprecated: basic auth users never expire, so this setting has no effect.
+// Use RemoveBasicAuthUsers to stop limiting a user.
 func (l *Limiter) SetBasicAuthExpirationTTL(ttl time.Duration) *Limiter {
 	l.Lock()
 	l.basicAuthExpirationTTL = ttl
@@ -145,7 +148,10 @@ func (l *Limiter) GetBasicAuthExpirationTTL() time.Duration {
 	return l.basicAuthExpirationTTL
 }
 
-// SetHeaderEntryExpirationTTL is thread-safe way of setting custom basic auth expiration TTL.
+// SetHeaderEntryExpirationTTL is thread-safe way of setting custom header entry expiration TTL.
+//
+// Deprecated: header entries never expire, so this setting has no effect.
+// Use RemoveHeaderEntries to stop limiting a header value.
 func (l *Limiter) SetHeaderEntryExpirationTTL(ttl time.Duration) *Limiter {
 	l.Lock()
 	l.headerEntryExpirationTTL = ttl
@@ -162,6 +168,9 @@ func (l *Limiter) GetHeaderEntryExpirationTTL() time.Duration {
 }
 
 // SetContextValueEntryExpirationTTL is thread-safe way of setting custom Context value expiration TTL.
+//
+// Deprecated: context value entries never expire, so this setting has no effect.
+// Use RemoveContextValuesEntries to stop limiting a context value.
 func (l *Limiter) SetContextValueEntryExpirationTTL(ttl time.Duration) *Limiter {
 	l.Lock()
 	l.contextEntryExpirationTTL = ttl
