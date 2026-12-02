@@ -1,7 +1,6 @@
 package limiter
 
 import (
-	"fmt"
 	"testing"
 	"time"
 )
@@ -119,7 +118,7 @@ func TestMuchHigherMaxRequestsWithCustomTokenBucketTTL(t *testing.T) {
 	for i := 0; i < numRequests; i++ {
 		time.Sleep(delay)
 		if lmt.LimitReached(key) == true {
-			fmt.Printf("N(%v) limit should not be reached.\n", i)
+			t.Errorf("N(%v) limit should not be reached.", i)
 		}
 	}
 
@@ -127,4 +126,57 @@ func TestMuchHigherMaxRequestsWithCustomTokenBucketTTL(t *testing.T) {
 		t.Errorf("N(%v) limit should be reached because it exceeds %v request per second.", numRequests+1, numRequests)
 	}
 
+}
+
+func TestBurst(t *testing.T) {
+	lmt := New(nil).SetMax(1).SetBurst(3)
+	key := "127.0.0.1|/"
+
+	for i := 0; i < 3; i++ {
+		if lmt.LimitReached(key) {
+			t.Fatalf("N(%v) request within burst should not reach the limit.", i)
+		}
+	}
+
+	if !lmt.LimitReached(key) {
+		t.Error("Request after the burst should reach the limit.")
+	}
+}
+
+func TestTokens(t *testing.T) {
+	lmt := New(nil).SetMax(1).SetBurst(3)
+	key := "127.0.0.1|/"
+
+	lmt.LimitReached(key)
+
+	if tokens := lmt.Tokens(key); tokens != 2 {
+		t.Errorf("Expected 2 tokens left. Got: %v", tokens)
+	}
+}
+
+func TestTokenBucketExpirationTTL(t *testing.T) {
+	lmt := New(nil).SetMax(1).SetBurst(1).SetTokenBucketExpirationTTL(50 * time.Millisecond)
+	key := "127.0.0.1|/"
+
+	lmt.LimitReached(key)
+	if !lmt.LimitReached(key) {
+		t.Fatal("Second request should reach the limit.")
+	}
+
+	time.Sleep(100 * time.Millisecond)
+	if lmt.LimitReached(key) {
+		t.Error("Request after the token bucket expired should not reach the limit.")
+	}
+}
+
+func TestDeleteExpiredTokenBuckets(t *testing.T) {
+	lmt := New(nil).SetMax(1).SetBurst(1).SetTokenBucketExpirationTTL(50 * time.Millisecond)
+
+	lmt.LimitReached("127.0.0.1|/")
+	time.Sleep(100 * time.Millisecond)
+	lmt.DeleteExpiredTokenBuckets()
+
+	if size := lmt.tokenBuckets.Len(); size != 0 {
+		t.Errorf("Expired token buckets should be deleted. Remaining: %v", size)
+	}
 }

@@ -19,7 +19,6 @@ func New(generalExpirableOptions *ExpirableOptions) *Limiter {
 		SetMessage("You have reached maximum request limit.").
 		SetStatusCode(429).
 		SetOnLimitReached(nil).
-		SetForwardedForIndexFromBehind(0).
 		SetHeaders(make(map[string][]string)).
 		SetContextValues(make(map[string][]string)).
 		SetIgnoreURL(false)
@@ -330,6 +329,8 @@ func (l *Limiter) GetIgnoreURL() bool {
 }
 
 // SetForwardedForIndexFromBehind is thread-safe way of setting which X-Forwarded-For index to choose.
+//
+// Deprecated: not used anymore. Use SetIPLookup with IPLookup.IndexFromRight instead.
 func (l *Limiter) SetForwardedForIndexFromBehind(forwardedForIndex int) *Limiter {
 	l.Lock()
 	l.forwardedForIndex = forwardedForIndex
@@ -339,6 +340,8 @@ func (l *Limiter) SetForwardedForIndexFromBehind(forwardedForIndex int) *Limiter
 }
 
 // GetForwardedForIndexFromBehind is thread-safe way of getting which X-Forwarded-For index to choose.
+//
+// Deprecated: not used anymore. Use GetIPLookup and IPLookup.IndexFromRight instead.
 func (l *Limiter) GetForwardedForIndexFromBehind() int {
 	l.RLock()
 	defer l.RUnlock()
