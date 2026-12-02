@@ -223,7 +223,7 @@ func Test_PR117_ContextValueMatchIsLimited(t *testing.T) {
 		SetIPLookup(limiter.IPLookup{Name: "RemoteAddr"}).
 		SetContextValue("access-level", []string{"basic"})
 
-	handler := LimitHandler(lmt, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	handler := LimitHandler(lmt, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 
 	req, _ := http.NewRequest("GET", "/", nil)
 	req.RemoteAddr = "127.0.0.1:1234"
@@ -241,7 +241,7 @@ func Test_PR117_ContextValueEmptyListLimits(t *testing.T) {
 		SetIPLookup(limiter.IPLookup{Name: "RemoteAddr"}).
 		SetContextValue("access-level", []string{})
 
-	handler := LimitHandler(lmt, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	handler := LimitHandler(lmt, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 
 	req, _ := http.NewRequest("GET", "/", nil)
 	req.RemoteAddr = "127.0.0.1:1234"
@@ -257,7 +257,7 @@ func Test_PR117_ContextValueEmptyListLimits(t *testing.T) {
 func Test_PR118_LimitHandlerDefaultIPLookup(t *testing.T) {
 	lmt := NewLimiter(1, nil)
 
-	handler := LimitHandler(lmt, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	handler := LimitHandler(lmt, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 
 	req, _ := http.NewRequest("GET", "/", nil)
 	req.RemoteAddr = "127.0.0.1:1234"
