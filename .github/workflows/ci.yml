@@ -2,30 +2,42 @@ name: build
 
 on:
   push:
-    branches:
-    tags:
   pull_request:
 
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
 
-    steps:
-      - name: set up go 1.19
-        uses: actions/setup-go@v5
-        with:
-          go-version: "1.19"
-        id: go
+    strategy:
+      matrix:
+        go: ["1.24", "stable"]
 
+    steps:
       - name: checkout
         uses: actions/checkout@v4
 
+      - name: set up go ${{ matrix.go }}
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+
       - name: build and test
         run: |
-          go test -timeout=60s -race
-          go build -race
+          go test -timeout=120s -race ./...
+          go build -race ./...
+
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+
+      - name: set up go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: tools/go.mod
+          cache-dependency-path: tools/go.sum
 
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v9
-        with:
-          version: v2.12.2
+        run: go tool -modfile=tools/go.mod golangci-lint run ./...
