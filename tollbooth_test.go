@@ -922,3 +922,15 @@ func TestHTTPMiddlewareOverrideDefaultResponseWriter(t *testing.T) {
 		t.Errorf("Expected only the custom body. Got: %q", body)
 	}
 }
+
+func TestLimitHandlerZeroRateNeverLimits(t *testing.T) {
+	handler := LimitHandler(NewLimiter(0, nil), okHandler())
+
+	for i := 0; i < 10; i++ {
+		rr := httptest.NewRecorder()
+		handler.ServeHTTP(rr, httptest.NewRequest("GET", "/", nil))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("N(%v) request should not be limited when max is 0. Got: %v", i, rr.Code)
+		}
+	}
+}
