@@ -12,6 +12,9 @@ func TestStringInSlice(t *testing.T) {
 	if StringInSlice([]string{"alice", "dan", "didip", "jason", "karl"}, "brotato") {
 		t.Error("brotato should not be in slice.")
 	}
+	if !StringInSlice([]string{"alice", "dan", "didip", "jason", "karl"}, "didip") {
+		t.Error("didip should be in slice.")
+	}
 }
 
 func TestRemoteIPForwardedFor(t *testing.T) {
@@ -176,5 +179,41 @@ func TestCanonicalizeIP(t *testing.T) {
 				t.Errorf("CanonicalizeIP() = %v, want %v", got, want)
 			}
 		})
+	}
+}
+
+func TestRemoteIPCFConnectingIP(t *testing.T) {
+	request, err := http.NewRequest("GET", "/", nil)
+	if err != nil {
+		t.Fatalf("Unable to create new HTTP request. Error: %v", err)
+	}
+
+	request.Header.Set("CF-Connecting-IP", "1.2.3.4")
+
+	if ip := RemoteIPFromIPLookup(limiter.IPLookup{Name: "CF-Connecting-IP"}, request); ip != "1.2.3.4" {
+		t.Errorf("Did not get the right IP. IP: %v", ip)
+	}
+}
+
+func TestRemoteIPRemoteAddr(t *testing.T) {
+	tests := []struct {
+		remoteAddr string
+		want       string
+	}{
+		{remoteAddr: "10.10.10.10:1234", want: "10.10.10.10"},
+		{remoteAddr: "[2601:7:1c82:4097:59a0:a80b:2841:b8c8]:1234", want: "2601:7:1c82:4097:59a0:a80b:2841:b8c8"},
+		{remoteAddr: "10.10.10.10", want: "10.10.10.10"},
+	}
+
+	for _, tt := range tests {
+		request, err := http.NewRequest("GET", "/", nil)
+		if err != nil {
+			t.Fatalf("Unable to create new HTTP request. Error: %v", err)
+		}
+		request.RemoteAddr = tt.remoteAddr
+
+		if ip := RemoteIPFromIPLookup(limiter.IPLookup{Name: "RemoteAddr"}, request); ip != tt.want {
+			t.Errorf("RemoteAddr %v: expected %v, got %v", tt.remoteAddr, tt.want, ip)
+		}
 	}
 }

@@ -82,6 +82,9 @@ func TestIgnoreURLBuildKeys(t *testing.T) {
 				t.Errorf("The (%v) chunk should be remote IP. KeyChunk: %v", i+1, keyChunk)
 			}
 		}
+		if isInSlice(request.URL.Path, keys) {
+			t.Errorf("Keys should not contain the request path. Keys: %v", keys)
+		}
 	}
 }
 
@@ -786,4 +789,136 @@ func TestHTTPMiddleware(t *testing.T) {
 			t.Errorf("third request: expected status %d, got %d", http.StatusOK, w3.Code)
 		}
 	})
+}
+
+func okHandler() http.Handler {
+	return http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+}
+
+func TestNewLimiterBurstMatchesMax(t *testing.T) {
+	if burst := NewLimiter(5, nil).GetBurst(); burst != 5 {
+		t.Errorf("Burst should match max. Got: %v", burst)
+	}
+}
+
+func TestLimitByKeysAndReturnTokensLeft(t *testing.T) {
+	lmt := NewLimiter(1, nil).SetBurst(3)
+
+	httpError, tokensLeft := LimitByKeysAndReturn(lmt, []string{"127.0.0.1", "/"})
+	if httpError != nil {
+		t.Fatalf("First request should not be limited. Error: %v", httpError)
+	}
+	if tokensLeft != 2 {
+		t.Errorf("Expected 2 tokens left. Got: %v", tokensLeft)
+	}
+}
+
+func TestLimitHandlerLimitsPerPath(t *testing.T) {
+	handler := LimitHandler(NewLimiter(1, nil), okHandler())
+
+	for _, path := range []string{"/a", "/b"} {
+		rr := httptest.NewRecorder()
+		handler.ServeHTTP(rr, httptest.NewRequest("GET", path, nil))
+		if rr.Code != http.StatusOK {
+			t.Errorf("First request to %v should not be limited. Got: %v", path, rr.Code)
+		}
+	}
+}
+
+func TestLimitHandlerIgnoreURL(t *testing.T) {
+	handler := LimitHandler(NewLimiter(1, nil).SetIgnoreURL(true), okHandler())
+
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/a", nil))
+	rr := httptest.NewRecorder()
+	handler.ServeHTTP(rr, httptest.NewRequest("GET", "/b", nil))
+
+	if rr.Code != http.StatusTooManyRequests {
+		t.Errorf("Expected %v status code. Got: %v", http.StatusTooManyRequests, rr.Code)
+	}
+}
+
+func TestLimitHandlerBasicAuthUser(t *testing.T) {
+	lmt := NewLimiter(1, nil).SetBasicAuthUsers([]string{"bro"})
+
+	req := httptest.NewRequest("GET", "/", nil)
+	req.SetBasicAuth("bro", "tato")
+
+	if status := secondRequestStatus(LimitHandler(lmt, okHandler()), req); status != http.StatusTooManyRequests {
+		t.Errorf("Expected %v status code. Got: %v", http.StatusTooManyRequests, status)
+	}
+}
+
+func TestLimitHandlerCustomRejection(t *testing.T) {
+	lmt := NewLimiter(1, nil).
+		SetStatusCode(http.StatusTeapot).
+		SetMessageContentType("application/json").
+		SetMessage(`{"error":"slow down"}`)
+	handler := LimitHandler(lmt, okHandler())
+	req := httptest.NewRequest("GET", "/", nil)
+
+	handler.ServeHTTP(httptest.NewRecorder(), req)
+	rr := httptest.NewRecorder()
+	handler.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusTeapot {
+		t.Errorf("Expected %v status code. Got: %v", http.StatusTeapot, rr.Code)
+	}
+	if contentType := rr.Header().Get("Content-Type"); contentType != "application/json" {
+		t.Errorf("Expected application/json content type. Got: %v", contentType)
+	}
+	if body := rr.Body.String(); body != `{"error":"slow down"}` {
+		t.Errorf("Expected custom message. Got: %v", body)
+	}
+}
+
+func TestLimitHandlerRequestInfoHeaders(t *testing.T) {
+	req := httptest.NewRequest("GET", "/", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
+	req.Header.Set("X-Forwarded-For", "10.0.0.1")
+
+	rr := httptest.NewRecorder()
+	LimitHandler(NewLimiter(1, nil), okHandler()).ServeHTTP(rr, req)
+
+	if value := rr.Header().Get("X-Rate-Limit-Request-Forwarded-For"); value != "10.0.0.1" {
+		t.Errorf("X-Rate-Limit-Request-Forwarded-For has wrong value: %v", value)
+	}
+	if value := rr.Header().Get("X-Rate-Limit-Request-Remote-Addr"); value != "127.0.0.1:1234" {
+		t.Errorf("X-Rate-Limit-Request-Remote-Addr has wrong value: %v", value)
+	}
+}
+
+func TestHTTPMiddlewareOnLimitReached(t *testing.T) {
+	called := false
+	lmt := NewLimiter(1, nil).SetOnLimitReached(func(http.ResponseWriter, *http.Request) { called = true })
+
+	status := secondRequestStatus(HTTPMiddleware(lmt)(okHandler()), httptest.NewRequest("GET", "/", nil))
+
+	if status != http.StatusTooManyRequests {
+		t.Errorf("Expected %v status code. Got: %v", http.StatusTooManyRequests, status)
+	}
+	if !called {
+		t.Error("OnLimitReached was not called.")
+	}
+}
+
+func TestHTTPMiddlewareOverrideDefaultResponseWriter(t *testing.T) {
+	lmt := NewLimiter(1, nil).
+		SetOverrideDefaultResponseWriter(true).
+		SetOnLimitReached(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNotAcceptable)
+			w.Write([]byte("custom rejection"))
+		})
+	handler := HTTPMiddleware(lmt)(okHandler())
+	req := httptest.NewRequest("GET", "/", nil)
+
+	handler.ServeHTTP(httptest.NewRecorder(), req)
+	rr := httptest.NewRecorder()
+	handler.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusNotAcceptable {
+		t.Errorf("Expected %v status code. Got: %v", http.StatusNotAcceptable, rr.Code)
+	}
+	if body := rr.Body.String(); body != "custom rejection" {
+		t.Errorf("Expected only the custom body. Got: %q", body)
+	}
 }
