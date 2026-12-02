@@ -188,3 +188,14 @@ func TestSetGetContextValues(t *testing.T) {
 		t.Errorf("ContextValues field is incorrect. Value: %v", entries)
 	}
 }
+
+func TestGetUnsetHeaderAndContextValue(t *testing.T) {
+	lmt := New(nil)
+
+	if entries := lmt.GetHeader("never-set"); len(entries) != 0 {
+		t.Errorf("Unset header should have no entries. Got: %v", entries)
+	}
+	if entries := lmt.GetContextValue("never-set"); len(entries) != 0 {
+		t.Errorf("Unset context value should have no entries. Got: %v", entries)
+	}
+}
