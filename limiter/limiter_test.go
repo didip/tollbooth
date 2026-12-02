@@ -252,6 +252,32 @@ func TestNegativeRateNeverLimits(t *testing.T) {
 	}
 }
 
+func TestInfiniteRateNeverLimits(t *testing.T) {
+	lmt := New(nil).SetMax(math.Inf(1)).SetBurst(1)
+
+	for i := 0; i < 10; i++ {
+		if lmt.LimitReached("client") {
+			t.Fatalf("N(%v) request should not reach the limit when max is infinite.", i)
+		}
+	}
+}
+
+func TestVeryLowRateKeepsLimiting(t *testing.T) {
+	lmt := New(nil).SetMax(1e-9).SetBurst(1)
+
+	if lmt.LimitReached("client") {
+		t.Error("First request should not reach the limit.")
+	}
+
+	if !lmt.LimitReached("client") {
+		t.Error("Second request should reach the limit because a token takes about 30 years to refill.")
+	}
+
+	if size := lmt.tokenBuckets.Len(); size != 1 {
+		t.Errorf("The token bucket should be kept while it refills. Buckets: %v", size)
+	}
+}
+
 func TestConfiguredDefaultExpirationTTLExpiresFromCreation(t *testing.T) {
 	lmt := New(&ExpirableOptions{DefaultExpirationTTL: 500 * time.Millisecond}).SetMax(1).SetBurst(1)
 
