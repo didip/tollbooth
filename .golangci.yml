@@ -26,14 +26,6 @@ linters:
       - linters:
           - gosec
         text: Errors unhandled
-    paths:
-      - third_party$
-      - builtin$
-      - examples$
 formatters:
   exclusions:
     generated: lax
-    paths:
-      - third_party$
-      - builtin$
-      - examples$
