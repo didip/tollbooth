@@ -27,8 +27,15 @@ func setResponseHeaders(lmt *limiter.Limiter, w http.ResponseWriter, r *http.Req
 
 // setRateLimitResponseHeaders configures RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset
 // as seen at https://datatracker.ietf.org/doc/html/draft-ietf-httpapi-ratelimit-headers
+// When limiting is disabled, RateLimit-Limit and RateLimit-Remaining are 0.
 func setRateLimitResponseHeaders(lmt *limiter.Limiter, w http.ResponseWriter, tokensLeft int) {
-	w.Header().Add("RateLimit-Limit", fmt.Sprintf("%d", int(math.Round(lmt.GetMax()))))
+	limit := lmt.GetMax()
+	if !(limit > 0 && !math.IsInf(limit, 1)) {
+		limit = 0
+		tokensLeft = 0
+	}
+
+	w.Header().Add("RateLimit-Limit", fmt.Sprintf("%d", int(math.Round(limit))))
 	w.Header().Add("RateLimit-Reset", "1")
 	w.Header().Add("RateLimit-Remaining", fmt.Sprintf("%d", tokensLeft))
 }

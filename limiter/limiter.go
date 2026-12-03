@@ -189,7 +189,7 @@ func (l *Limiter) GetContextValueEntryExpirationTTL() time.Duration {
 }
 
 // SetMax is thread-safe way of setting maximum number of requests to limit per second.
-// A max of zero or less disables limiting.
+// A max that is not a positive, finite number (zero, negative, infinite or NaN) disables limiting.
 func (l *Limiter) SetMax(maxRequests float64) *Limiter {
 	l.Lock()
 	l.max = maxRequests
@@ -607,7 +607,7 @@ func (l *Limiter) limitReachedWithTokenBucketTTL(key string, tokenBucketTTL time
 	lmtMax := l.GetMax()
 	lmtBurst := l.GetBurst()
 
-	if lmtMax <= 0 {
+	if !limitsRequests(lmtMax) {
 		return false
 	}
 
@@ -642,13 +642,14 @@ func (l *Limiter) limitReachedWithTokenBucketTTL(key string, tokenBucketTTL time
 	return !expiringMap.Allow()
 }
 
+// limitsRequests reports whether maxRequests is a positive, finite number.
+func limitsRequests(maxRequests float64) bool {
+	return maxRequests > 0 && !math.IsInf(maxRequests, 1)
+}
+
 // idleTokenBucketTTL returns how long a token bucket must stay unused before it has fully refilled,
 // plus a margin. A bucket idle that long is identical to a new one, so it can be freed safely.
 func idleTokenBucketTTL(maxRequests float64, burst int) (time.Duration, bool) {
-	if maxRequests <= 0 || math.IsInf(maxRequests, 0) || math.IsNaN(maxRequests) {
-		return 0, false
-	}
-
 	refillSeconds := float64(max(burst, 0)) / maxRequests
 	if refillSeconds >= defaultExpirationTTL.Seconds() {
 		return 0, false
