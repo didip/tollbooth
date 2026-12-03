@@ -260,6 +260,24 @@ func TestInfiniteRateNeverLimits(t *testing.T) {
 			t.Fatalf("N(%v) request should not reach the limit when max is infinite.", i)
 		}
 	}
+
+	if size := lmt.tokenBuckets.Len(); size != 0 {
+		t.Errorf("No token bucket should be stored when max is infinite. Buckets: %v", size)
+	}
+}
+
+func TestNaNRateNeverLimits(t *testing.T) {
+	lmt := New(nil).SetMax(math.NaN()).SetBurst(1)
+
+	for i := 0; i < 10; i++ {
+		if lmt.LimitReached("client") {
+			t.Fatalf("N(%v) request should not reach the limit when max is NaN.", i)
+		}
+	}
+
+	if size := lmt.tokenBuckets.Len(); size != 0 {
+		t.Errorf("No token bucket should be stored when max is NaN. Buckets: %v", size)
+	}
 }
 
 func TestVeryLowRateKeepsLimiting(t *testing.T) {

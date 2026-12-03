@@ -2,6 +2,7 @@ package tollbooth
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -931,6 +932,34 @@ func TestLimitHandlerZeroRateNeverLimits(t *testing.T) {
 		handler.ServeHTTP(rr, httptest.NewRequest("GET", "/", nil))
 		if rr.Code != http.StatusOK {
 			t.Fatalf("N(%v) request should not be limited when max is 0. Got: %v", i, rr.Code)
+		}
+	}
+}
+
+func TestLimitHandlerNaNRateNeverLimits(t *testing.T) {
+	handler := LimitHandler(NewLimiter(math.NaN(), nil), okHandler())
+
+	for i := 0; i < 10; i++ {
+		rr := httptest.NewRecorder()
+		handler.ServeHTTP(rr, httptest.NewRequest("GET", "/", nil))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("N(%v) request should not be limited when max is NaN. Got: %v", i, rr.Code)
+		}
+	}
+}
+
+func TestRateLimitHeadersAreZeroWhenLimitingIsDisabled(t *testing.T) {
+	for _, maxRequests := range []float64{0, -1, math.Inf(1), math.Inf(-1), math.NaN()} {
+		handler := LimitHandler(NewLimiter(maxRequests, nil), okHandler())
+
+		rr := httptest.NewRecorder()
+		handler.ServeHTTP(rr, httptest.NewRequest("GET", "/", nil))
+
+		if got := rr.Header().Get("RateLimit-Limit"); got != "0" {
+			t.Errorf("RateLimit-Limit should be 0 when max is %v. Got: %v", maxRequests, got)
+		}
+		if got := rr.Header().Get("RateLimit-Remaining"); got != "0" {
+			t.Errorf("RateLimit-Remaining should be 0 when max is %v. Got: %v", maxRequests, got)
 		}
 	}
 }
