@@ -9,29 +9,32 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/didip/tollbooth/v8/limiter"
 )
 
 func TestLimitByKeys(t *testing.T) {
-	lmt := NewLimiter(1, nil) // Only 1 request per second is allowed.
+	synctest.Test(t, func(t *testing.T) {
+		lmt := NewLimiter(1, nil) // Only 1 request per second is allowed.
 
-	httperror := LimitByKeys(lmt, []string{"127.0.0.1", "/"})
-	if httperror != nil {
-		t.Errorf("First time count should not return error. Error: %v", httperror.Error())
-	}
+		httperror := LimitByKeys(lmt, []string{"127.0.0.1", "/"})
+		if httperror != nil {
+			t.Errorf("First time count should not return error. Error: %v", httperror.Error())
+		}
 
-	httperror = LimitByKeys(lmt, []string{"127.0.0.1", "/"})
-	if httperror == nil {
-		t.Errorf("Second time count should return error because it exceeds 1 request per second.")
-	}
+		httperror = LimitByKeys(lmt, []string{"127.0.0.1", "/"})
+		if httperror == nil {
+			t.Errorf("Second time count should return error because it exceeds 1 request per second.")
+		}
 
-	<-time.After(1 * time.Second)
-	httperror = LimitByKeys(lmt, []string{"127.0.0.1", "/"})
-	if httperror != nil {
-		t.Errorf("Third time count should not return error because the 1 second window has passed.")
-	}
+		<-time.After(1 * time.Second)
+		httperror = LimitByKeys(lmt, []string{"127.0.0.1", "/"})
+		if httperror != nil {
+			t.Errorf("Third time count should not return error because the 1 second window has passed.")
+		}
+	})
 }
 
 func TestDefaultBuildKeys(t *testing.T) {
@@ -606,11 +609,9 @@ func TestLimitHandlerEmptyHeader(t *testing.T) {
 	}
 
 	wg := sync.WaitGroup{}
-	wg.Add(1)
 
 	// same user_id, should be limited
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 
 		req1, _ := http.NewRequest("POST", "/doesntmatter", nil)
 		req1.Header.Set("X-Real-IP", "2601:7:1c82:4097:59a0:a80b:2841:b8c8")
@@ -646,7 +647,7 @@ func TestLimitHandlerEmptyHeader(t *testing.T) {
 				}
 			}
 		}
-	}()
+	})
 
 	wg.Wait() // Block until go func is done.
 }

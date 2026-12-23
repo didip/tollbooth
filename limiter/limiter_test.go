@@ -3,6 +3,7 @@ package limiter
 import (
 	"math"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -33,100 +34,110 @@ func TestConstructorExpiringBuckets(t *testing.T) {
 }
 
 func TestLimitReached(t *testing.T) {
-	lmt := New(nil).SetMax(1).SetBurst(1)
-	key := "127.0.0.1|/"
+	synctest.Test(t, func(t *testing.T) {
+		lmt := New(nil).SetMax(1).SetBurst(1)
+		key := "127.0.0.1|/"
 
-	if lmt.LimitReached(key) == true {
-		t.Error("First time count should not reached the limit.")
-	}
+		if lmt.LimitReached(key) == true {
+			t.Error("First time count should not reached the limit.")
+		}
 
-	if lmt.LimitReached(key) == false {
-		t.Error("Second time count should return true because it exceeds 1 request per second.")
-	}
+		if lmt.LimitReached(key) == false {
+			t.Error("Second time count should return true because it exceeds 1 request per second.")
+		}
 
-	<-time.After(1 * time.Second)
-	if lmt.LimitReached(key) == true {
-		t.Error("Third time count should not reached the limit because the 1 second window has passed.")
-	}
+		<-time.After(1 * time.Second)
+		if lmt.LimitReached(key) == true {
+			t.Error("Third time count should not reached the limit because the 1 second window has passed.")
+		}
+	})
 }
 
 func TestFloatingLimitReached(t *testing.T) {
-	lmt := New(nil).SetMax(0.1).SetBurst(1)
-	key := "127.0.0.1|/"
+	synctest.Test(t, func(t *testing.T) {
+		lmt := New(nil).SetMax(0.1).SetBurst(1)
+		key := "127.0.0.1|/"
 
-	if lmt.LimitReached(key) == true {
-		t.Error("First time count should not reached the limit.")
-	}
+		if lmt.LimitReached(key) == true {
+			t.Error("First time count should not reached the limit.")
+		}
 
-	if lmt.LimitReached(key) == false {
-		t.Error("Second time count should return true because it exceeds 1 request per 10 seconds.")
-	}
+		if lmt.LimitReached(key) == false {
+			t.Error("Second time count should return true because it exceeds 1 request per 10 seconds.")
+		}
 
-	<-time.After(7 * time.Second)
-	if lmt.LimitReached(key) == false {
-		t.Error("Third time count should return true because it exceeds 1 request per 10 seconds.")
-	}
+		<-time.After(7 * time.Second)
+		if lmt.LimitReached(key) == false {
+			t.Error("Third time count should return true because it exceeds 1 request per 10 seconds.")
+		}
 
-	<-time.After(3 * time.Second)
-	if lmt.LimitReached(key) == true {
-		t.Error("Fourth time count should not reached the limit because the 10 second window has passed.")
-	}
+		<-time.After(3 * time.Second)
+		if lmt.LimitReached(key) == true {
+			t.Error("Fourth time count should not reached the limit because the 10 second window has passed.")
+		}
+	})
 }
 
 func TestLimitReachedWithCustomTokenBucketTTL(t *testing.T) {
-	lmt := New(&ExpirableOptions{DefaultExpirationTTL: time.Second}).SetMax(1).SetBurst(1)
-	key := "127.0.0.1|/"
+	synctest.Test(t, func(t *testing.T) {
+		lmt := New(&ExpirableOptions{DefaultExpirationTTL: time.Second}).SetMax(1).SetBurst(1)
+		key := "127.0.0.1|/"
 
-	if lmt.LimitReached(key) == true {
-		t.Error("First time count should not reached the limit.")
-	}
+		if lmt.LimitReached(key) == true {
+			t.Error("First time count should not reached the limit.")
+		}
 
-	if lmt.LimitReached(key) == false {
-		t.Error("Second time count should return true because it exceeds 1 request per second.")
-	}
+		if lmt.LimitReached(key) == false {
+			t.Error("Second time count should return true because it exceeds 1 request per second.")
+		}
 
-	<-time.After(1 * time.Second)
-	if lmt.LimitReached(key) == true {
-		t.Error("Third time count should not reached the limit because the 1 second window has passed.")
-	}
+		<-time.After(1 * time.Second)
+		if lmt.LimitReached(key) == true {
+			t.Error("Third time count should not reached the limit because the 1 second window has passed.")
+		}
+	})
 }
 
 func TestMuchHigherMaxRequests(t *testing.T) {
-	numRequests := 1000
-	delay := (1 * time.Second) / time.Duration(numRequests)
-	lmt := New(nil).SetMax(float64(numRequests)).SetBurst(1)
-	key := "127.0.0.1|/"
+	synctest.Test(t, func(t *testing.T) {
+		numRequests := 1000
+		delay := (1 * time.Second) / time.Duration(numRequests)
+		lmt := New(nil).SetMax(float64(numRequests)).SetBurst(1)
+		key := "127.0.0.1|/"
 
-	for i := range numRequests {
-		time.Sleep(delay)
-		if lmt.LimitReached(key) == true {
-			t.Errorf("N(%v) limit should not be reached.", i)
+		for i := range numRequests {
+			time.Sleep(delay)
+			if lmt.LimitReached(key) == true {
+				t.Errorf("N(%v) limit should not be reached.", i)
+			}
 		}
-	}
 
-	if lmt.LimitReached(key) == false {
-		t.Errorf("N(%v) limit should be reached because it exceeds %v request per second.", numRequests+2, numRequests)
-	}
+		if lmt.LimitReached(key) == false {
+			t.Errorf("N(%v) limit should be reached because it exceeds %v request per second.", numRequests+2, numRequests)
+		}
 
+	})
 }
 
 func TestMuchHigherMaxRequestsWithCustomTokenBucketTTL(t *testing.T) {
-	numRequests := 1000
-	delay := (1 * time.Second) / time.Duration(numRequests)
-	lmt := New(&ExpirableOptions{DefaultExpirationTTL: time.Minute}).SetMax(float64(numRequests)).SetBurst(1)
-	key := "127.0.0.1|/"
+	synctest.Test(t, func(t *testing.T) {
+		numRequests := 1000
+		delay := (1 * time.Second) / time.Duration(numRequests)
+		lmt := New(&ExpirableOptions{DefaultExpirationTTL: time.Minute}).SetMax(float64(numRequests)).SetBurst(1)
+		key := "127.0.0.1|/"
 
-	for i := range numRequests {
-		time.Sleep(delay)
-		if lmt.LimitReached(key) == true {
-			t.Errorf("N(%v) limit should not be reached.", i)
+		for i := range numRequests {
+			time.Sleep(delay)
+			if lmt.LimitReached(key) == true {
+				t.Errorf("N(%v) limit should not be reached.", i)
+			}
 		}
-	}
 
-	if lmt.LimitReached(key) == false {
-		t.Errorf("N(%v) limit should be reached because it exceeds %v request per second.", numRequests+1, numRequests)
-	}
+		if lmt.LimitReached(key) == false {
+			t.Errorf("N(%v) limit should be reached because it exceeds %v request per second.", numRequests+1, numRequests)
+		}
 
+	})
 }
 
 func TestBurst(t *testing.T) {
@@ -156,76 +167,86 @@ func TestTokens(t *testing.T) {
 }
 
 func TestTokenBucketExpirationTTL(t *testing.T) {
-	lmt := New(nil).SetMax(1).SetBurst(1).SetTokenBucketExpirationTTL(50 * time.Millisecond)
-	key := "127.0.0.1|/"
+	synctest.Test(t, func(t *testing.T) {
+		lmt := New(nil).SetMax(1).SetBurst(1).SetTokenBucketExpirationTTL(50 * time.Millisecond)
+		key := "127.0.0.1|/"
 
-	lmt.LimitReached(key)
-	if !lmt.LimitReached(key) {
-		t.Fatal("Second request should reach the limit.")
-	}
+		lmt.LimitReached(key)
+		if !lmt.LimitReached(key) {
+			t.Fatal("Second request should reach the limit.")
+		}
 
-	time.Sleep(100 * time.Millisecond)
-	if lmt.LimitReached(key) {
-		t.Error("Request after the token bucket expired should not reach the limit.")
-	}
+		time.Sleep(100 * time.Millisecond)
+		if lmt.LimitReached(key) {
+			t.Error("Request after the token bucket expired should not reach the limit.")
+		}
+	})
 }
 
 func TestDeleteExpiredTokenBuckets(t *testing.T) {
-	lmt := New(nil).SetMax(1).SetBurst(1).SetTokenBucketExpirationTTL(50 * time.Millisecond)
+	synctest.Test(t, func(t *testing.T) {
+		lmt := New(nil).SetMax(1).SetBurst(1).SetTokenBucketExpirationTTL(50 * time.Millisecond)
 
-	lmt.LimitReached("127.0.0.1|/")
-	time.Sleep(100 * time.Millisecond)
-	lmt.DeleteExpiredTokenBuckets()
+		lmt.LimitReached("127.0.0.1|/")
+		time.Sleep(100 * time.Millisecond)
+		lmt.DeleteExpiredTokenBuckets()
 
-	if size := lmt.tokenBuckets.Len(); size != 0 {
-		t.Errorf("Expired token buckets should be deleted. Remaining: %v", size)
-	}
+		if size := lmt.tokenBuckets.Len(); size != 0 {
+			t.Errorf("Expired token buckets should be deleted. Remaining: %v", size)
+		}
+	})
 }
 
 func TestDefaultConfigFreesIdleTokenBuckets(t *testing.T) {
-	lmt := New(nil).SetMax(100).SetBurst(1)
+	synctest.Test(t, func(t *testing.T) {
+		lmt := New(nil).SetMax(100).SetBurst(1)
 
-	lmt.LimitReached("idle-client")
-	time.Sleep(1500 * time.Millisecond)
-	lmt.LimitReached("new-client")
+		lmt.LimitReached("idle-client")
+		time.Sleep(1500 * time.Millisecond)
+		lmt.LimitReached("new-client")
 
-	if size := lmt.tokenBuckets.Len(); size != 1 {
-		t.Errorf("Idle token bucket should be freed once it has fully refilled. Buckets: %v", size)
-	}
+		if size := lmt.tokenBuckets.Len(); size != 1 {
+			t.Errorf("Idle token bucket should be freed once it has fully refilled. Buckets: %v", size)
+		}
+	})
 }
 
 func TestDefaultConfigKeepsRefillingTokenBuckets(t *testing.T) {
-	lmt := New(nil).SetMax(1).SetBurst(5)
+	synctest.Test(t, func(t *testing.T) {
+		lmt := New(nil).SetMax(1).SetBurst(5)
 
-	for range 5 {
-		lmt.LimitReached("busy-client")
-	}
-	time.Sleep(1 * time.Second)
-	lmt.LimitReached("new-client")
+		for range 5 {
+			lmt.LimitReached("busy-client")
+		}
+		time.Sleep(1 * time.Second)
+		lmt.LimitReached("new-client")
 
-	if size := lmt.tokenBuckets.Len(); size != 2 {
-		t.Errorf("Token bucket that has not fully refilled should be kept. Buckets: %v", size)
-	}
+		if size := lmt.tokenBuckets.Len(); size != 2 {
+			t.Errorf("Token bucket that has not fully refilled should be kept. Buckets: %v", size)
+		}
+	})
 }
 
 func TestDefaultConfigKeepsLimitingContinuousClient(t *testing.T) {
-	maxRequests := 10.0
-	burst := 1
-	lmt := New(nil).SetMax(maxRequests).SetBurst(burst)
+	synctest.Test(t, func(t *testing.T) {
+		maxRequests := 10.0
+		burst := 1
+		lmt := New(nil).SetMax(maxRequests).SetBurst(burst)
 
-	allowed := 0
-	start := time.Now()
-	for time.Since(start) < 1500*time.Millisecond {
-		if !lmt.LimitReached("busy-client") {
-			allowed++
+		allowed := 0
+		start := time.Now()
+		for time.Since(start) < 1500*time.Millisecond {
+			if !lmt.LimitReached("busy-client") {
+				allowed++
+			}
+			time.Sleep(5 * time.Millisecond)
 		}
-		time.Sleep(5 * time.Millisecond)
-	}
 
-	limit := burst + int(math.Ceil(maxRequests*time.Since(start).Seconds())) + 1
-	if allowed > limit {
-		t.Errorf("Continuous client should stay limited. Allowed: %v, limit: %v", allowed, limit)
-	}
+		limit := burst + int(math.Ceil(maxRequests*time.Since(start).Seconds())) + 1
+		if allowed > limit {
+			t.Errorf("Continuous client should stay limited. Allowed: %v, limit: %v", allowed, limit)
+		}
+	})
 }
 
 func TestZeroRateNeverLimits(t *testing.T) {
@@ -297,31 +318,35 @@ func TestVeryLowRateKeepsLimiting(t *testing.T) {
 }
 
 func TestConfiguredDefaultExpirationTTLExpiresFromCreation(t *testing.T) {
-	lmt := New(&ExpirableOptions{DefaultExpirationTTL: 500 * time.Millisecond}).SetMax(1).SetBurst(1)
+	synctest.Test(t, func(t *testing.T) {
+		lmt := New(&ExpirableOptions{DefaultExpirationTTL: 500 * time.Millisecond}).SetMax(1).SetBurst(1)
 
-	lmt.LimitReached("busy-client")
-	time.Sleep(100 * time.Millisecond)
-	if !lmt.LimitReached("busy-client") {
-		t.Fatal("Second request within the TTL should reach the limit.")
-	}
+		lmt.LimitReached("busy-client")
+		time.Sleep(100 * time.Millisecond)
+		if !lmt.LimitReached("busy-client") {
+			t.Fatal("Second request within the TTL should reach the limit.")
+		}
 
-	time.Sleep(600 * time.Millisecond)
-	if lmt.LimitReached("busy-client") {
-		t.Error("Token bucket should expire 500ms after it was created, even while in use.")
-	}
+		time.Sleep(600 * time.Millisecond)
+		if lmt.LimitReached("busy-client") {
+			t.Error("Token bucket should expire 500ms after it was created, even while in use.")
+		}
+	})
 }
 
 func TestConfiguredTokenBucketExpirationTTLExpiresFromCreation(t *testing.T) {
-	lmt := New(nil).SetMax(1).SetBurst(1).SetTokenBucketExpirationTTL(500 * time.Millisecond)
+	synctest.Test(t, func(t *testing.T) {
+		lmt := New(nil).SetMax(1).SetBurst(1).SetTokenBucketExpirationTTL(500 * time.Millisecond)
 
-	lmt.LimitReached("busy-client")
-	time.Sleep(100 * time.Millisecond)
-	if !lmt.LimitReached("busy-client") {
-		t.Fatal("Second request within the TTL should reach the limit.")
-	}
+		lmt.LimitReached("busy-client")
+		time.Sleep(100 * time.Millisecond)
+		if !lmt.LimitReached("busy-client") {
+			t.Fatal("Second request within the TTL should reach the limit.")
+		}
 
-	time.Sleep(600 * time.Millisecond)
-	if lmt.LimitReached("busy-client") {
-		t.Error("Token bucket should expire 500ms after it was created, even while in use.")
-	}
+		time.Sleep(600 * time.Millisecond)
+		if lmt.LimitReached("busy-client") {
+			t.Error("Token bucket should expire 500ms after it was created, even while in use.")
+		}
+	})
 }
