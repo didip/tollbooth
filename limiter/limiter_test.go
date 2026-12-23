@@ -97,7 +97,7 @@ func TestMuchHigherMaxRequests(t *testing.T) {
 	lmt := New(nil).SetMax(float64(numRequests)).SetBurst(1)
 	key := "127.0.0.1|/"
 
-	for i := 0; i < numRequests; i++ {
+	for i := range numRequests {
 		time.Sleep(delay)
 		if lmt.LimitReached(key) == true {
 			t.Errorf("N(%v) limit should not be reached.", i)
@@ -116,7 +116,7 @@ func TestMuchHigherMaxRequestsWithCustomTokenBucketTTL(t *testing.T) {
 	lmt := New(&ExpirableOptions{DefaultExpirationTTL: time.Minute}).SetMax(float64(numRequests)).SetBurst(1)
 	key := "127.0.0.1|/"
 
-	for i := 0; i < numRequests; i++ {
+	for i := range numRequests {
 		time.Sleep(delay)
 		if lmt.LimitReached(key) == true {
 			t.Errorf("N(%v) limit should not be reached.", i)
@@ -133,7 +133,7 @@ func TestBurst(t *testing.T) {
 	lmt := New(nil).SetMax(1).SetBurst(3)
 	key := "127.0.0.1|/"
 
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		if lmt.LimitReached(key) {
 			t.Fatalf("N(%v) request within burst should not reach the limit.", i)
 		}
@@ -197,7 +197,7 @@ func TestDefaultConfigFreesIdleTokenBuckets(t *testing.T) {
 func TestDefaultConfigKeepsRefillingTokenBuckets(t *testing.T) {
 	lmt := New(nil).SetMax(1).SetBurst(5)
 
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		lmt.LimitReached("busy-client")
 	}
 	time.Sleep(1 * time.Second)
@@ -231,7 +231,7 @@ func TestDefaultConfigKeepsLimitingContinuousClient(t *testing.T) {
 func TestZeroRateNeverLimits(t *testing.T) {
 	lmt := New(nil).SetMax(0).SetBurst(1)
 
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		if lmt.LimitReached("client") {
 			t.Fatalf("N(%v) request should not reach the limit when max is 0.", i)
 		}
@@ -245,7 +245,7 @@ func TestZeroRateNeverLimits(t *testing.T) {
 func TestNegativeRateNeverLimits(t *testing.T) {
 	lmt := New(nil).SetMax(-1).SetBurst(1)
 
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		if lmt.LimitReached("client") {
 			t.Fatalf("N(%v) request should not reach the limit when max is negative.", i)
 		}
@@ -255,7 +255,7 @@ func TestNegativeRateNeverLimits(t *testing.T) {
 func TestInfiniteRateNeverLimits(t *testing.T) {
 	lmt := New(nil).SetMax(math.Inf(1)).SetBurst(1)
 
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		if lmt.LimitReached("client") {
 			t.Fatalf("N(%v) request should not reach the limit when max is infinite.", i)
 		}
@@ -269,7 +269,7 @@ func TestInfiniteRateNeverLimits(t *testing.T) {
 func TestNaNRateNeverLimits(t *testing.T) {
 	lmt := New(nil).SetMax(math.NaN()).SetBurst(1)
 
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		if lmt.LimitReached("client") {
 			t.Fatalf("N(%v) request should not reach the limit when max is NaN.", i)
 		}

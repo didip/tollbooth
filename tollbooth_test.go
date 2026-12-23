@@ -5,6 +5,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -515,11 +516,8 @@ func checkKeys(t *testing.T, keys []string, expectedKeys [][]string) {
 	for _, ekeys := range expectedKeys {
 		found := false
 		for _, ekey := range ekeys {
-			for _, key := range keys {
-				if ekey == key {
-					found = true
-					break
-				}
+			if slices.Contains(keys, ekey) {
+				found = true
 			}
 		}
 
@@ -530,12 +528,7 @@ func checkKeys(t *testing.T, keys []string, expectedKeys [][]string) {
 }
 
 func isInSlice(key string, keys []string) bool {
-	for _, sliceKey := range keys {
-		if key == sliceKey {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(keys, key)
 }
 
 type LockMap struct {
@@ -927,7 +920,7 @@ func TestHTTPMiddlewareOverrideDefaultResponseWriter(t *testing.T) {
 func TestLimitHandlerZeroRateNeverLimits(t *testing.T) {
 	handler := LimitHandler(NewLimiter(0, nil), okHandler())
 
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		rr := httptest.NewRecorder()
 		handler.ServeHTTP(rr, httptest.NewRequest("GET", "/", nil))
 		if rr.Code != http.StatusOK {
@@ -939,7 +932,7 @@ func TestLimitHandlerZeroRateNeverLimits(t *testing.T) {
 func TestLimitHandlerNaNRateNeverLimits(t *testing.T) {
 	handler := LimitHandler(NewLimiter(math.NaN(), nil), okHandler())
 
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		rr := httptest.NewRecorder()
 		handler.ServeHTTP(rr, httptest.NewRequest("GET", "/", nil))
 		if rr.Code != http.StatusOK {
