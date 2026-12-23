@@ -11,6 +11,10 @@ import (
 )
 
 // StringInSlice finds needle in a slice of strings.
+//
+// Deprecated: Use [slices.Contains] instead.
+//
+//go:fix inline
 func StringInSlice(sliceString []string, needle string) bool {
 	return slices.Contains(sliceString, needle)
 }
