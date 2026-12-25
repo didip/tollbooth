@@ -5,6 +5,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -961,5 +962,117 @@ func TestRateLimitHeadersAreZeroWhenLimitingIsDisabled(t *testing.T) {
 		if got := rr.Header().Get("RateLimit-Remaining"); got != "0" {
 			t.Errorf("RateLimit-Remaining should be 0 when max is %v. Got: %v", maxRequests, got)
 		}
+	}
+}
+
+func TestBuildKeysMultipleHeadersDeterministic(t *testing.T) {
+	lmt := NewLimiter(1, nil).
+		SetIPLookup(limiter.IPLookup{Name: "RemoteAddr"}).
+		SetHeader("X-Header-A", []string{"a"}).
+		SetHeader("X-Header-B", []string{"b"}).
+		SetHeader("X-Header-C", []string{"c"})
+
+	req := httptest.NewRequest("GET", "/", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
+	req.Header.Set("X-Header-A", "a")
+	req.Header.Set("X-Header-B", "b")
+	req.Header.Set("X-Header-C", "c")
+
+	want := []string{"127.0.0.1", "/", "X-Header-A", "a", "X-Header-B", "b", "X-Header-C", "c", ""}
+	for i := 0; i < 50; i++ {
+		got := BuildKeys(lmt, req)[0]
+		if !slices.Equal(got, want) {
+			t.Fatalf("BuildKeys returned unexpected keys on call %d: got %v, want %v", i, got, want)
+		}
+	}
+}
+
+func TestLimitHandlerMultipleHeadersEnforcesLimit(t *testing.T) {
+	lmt := NewLimiter(0.1, nil).
+		SetIPLookup(limiter.IPLookup{Name: "RemoteAddr"}).
+		SetHeader("X-Header-A", []string{}).
+		SetHeader("X-Header-B", []string{}).
+		SetHeader("X-Header-C", []string{})
+
+	handler := LimitHandler(lmt, okHandler())
+
+	req := httptest.NewRequest("GET", "/", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
+	req.Header.Set("X-Header-A", "a")
+	req.Header.Set("X-Header-B", "b")
+	req.Header.Set("X-Header-C", "c")
+
+	allowed := 0
+	for i := 0; i < 50; i++ {
+		rr := httptest.NewRecorder()
+		handler.ServeHTTP(rr, req)
+		if rr.Code == http.StatusOK {
+			allowed++
+		}
+	}
+
+	if allowed != 1 {
+		t.Fatalf("Expected exactly 1 request allowed, got %d", allowed)
+	}
+}
+
+func TestBuildKeysMultipleContextValuesDeterministic(t *testing.T) {
+	lmt := NewLimiter(1, nil).
+		SetIPLookup(limiter.IPLookup{Name: "RemoteAddr"}).
+		SetContextValue("ctx-a", []string{"a"}).
+		SetContextValue("ctx-b", []string{"b"}).
+		SetContextValue("ctx-c", []string{"c"})
+
+	req := httptest.NewRequest("GET", "/", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
+	ctx := req.Context()
+	//nolint:revive,staticcheck // limiter.SetContextValue requires string as a key
+	ctx = context.WithValue(ctx, "ctx-a", "a")
+	//nolint:revive,staticcheck // limiter.SetContextValue requires string as a key
+	ctx = context.WithValue(ctx, "ctx-b", "b")
+	//nolint:revive,staticcheck // limiter.SetContextValue requires string as a key
+	ctx = context.WithValue(ctx, "ctx-c", "c")
+	req = req.WithContext(ctx)
+
+	want := []string{"127.0.0.1", "/", "ctx-a", "a", "ctx-b", "b", "ctx-c", "c", ""}
+	for i := 0; i < 50; i++ {
+		got := BuildKeys(lmt, req)[0]
+		if !slices.Equal(got, want) {
+			t.Fatalf("BuildKeys returned unexpected keys on call %d: got %v, want %v", i, got, want)
+		}
+	}
+}
+
+func TestLimitHandlerMultipleContextValuesEnforcesLimit(t *testing.T) {
+	lmt := NewLimiter(0.1, nil).
+		SetIPLookup(limiter.IPLookup{Name: "RemoteAddr"}).
+		SetContextValue("ctx-a", []string{}).
+		SetContextValue("ctx-b", []string{}).
+		SetContextValue("ctx-c", []string{})
+
+	handler := LimitHandler(lmt, okHandler())
+
+	req := httptest.NewRequest("GET", "/", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
+	ctx := req.Context()
+	//nolint:revive,staticcheck // limiter.SetContextValue requires string as a key
+	ctx = context.WithValue(ctx, "ctx-a", "a")
+	//nolint:revive,staticcheck // limiter.SetContextValue requires string as a key
+	ctx = context.WithValue(ctx, "ctx-b", "b")
+	//nolint:revive,staticcheck // limiter.SetContextValue requires string as a key
+	ctx = context.WithValue(ctx, "ctx-c", "c")
+	req = req.WithContext(ctx)
+
+	allowed := 0
+	for i := 0; i < 50; i++ {
+		rr := httptest.NewRecorder()
+		handler.ServeHTTP(rr, req)
+		if rr.Code == http.StatusOK {
+			allowed++
+		}
+	}
+
+	if allowed != 1 {
+		t.Fatalf("Expected exactly 1 request allowed, got %d", allowed)
 	}
 }

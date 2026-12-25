@@ -2,9 +2,11 @@
 package tollbooth
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/didip/tollbooth/v8/errors"
@@ -249,6 +251,7 @@ func BuildKeys(lmt *limiter.Limiter, r *http.Request) [][]string {
 				}
 			}
 		}
+		sortKeyValuePairs(headerValuesToLimit)
 	}
 
 	contextValuesToLimit := [][]string{}
@@ -273,6 +276,7 @@ func BuildKeys(lmt *limiter.Limiter, r *http.Request) [][]string {
 				}
 			}
 		}
+		sortKeyValuePairs(contextValuesToLimit)
 	}
 
 	sliceKey := []string{remoteIP}
@@ -295,6 +299,14 @@ func BuildKeys(lmt *limiter.Limiter, r *http.Request) [][]string {
 	sliceKeys = append(sliceKeys, sliceKey)
 
 	return sliceKeys
+}
+
+func sortKeyValuePairs(pairs [][]string) {
+	if len(pairs) > 1 {
+		slices.SortFunc(pairs, func(a, b []string) int {
+			return cmp.Compare(a[0], b[0])
+		})
+	}
 }
 
 // LimitByRequest builds keys based on http.Request struct,
