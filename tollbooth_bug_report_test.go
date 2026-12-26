@@ -269,3 +269,117 @@ func Test_PR118_LimitHandlerDefaultIPLookup(t *testing.T) {
 		t.Fatalf("Expected %v status code. Got: %v", http.StatusTooManyRequests, status)
 	}
 }
+
+// Removing a header or context value filter must remove the filter entirely.
+// An empty entry list means "limit any value" (see issue 66), so leaving the
+// key behind with no entries would broaden the filter instead of removing it.
+func TestRemoveHeaderAndContextValueFilters(t *testing.T) {
+	newRequest := func() *http.Request {
+		req, _ := http.NewRequest("GET", "/", nil)
+		req.RemoteAddr = "127.0.0.1:1234"
+		return req
+	}
+
+	t.Run("RemoveHeader", func(t *testing.T) {
+		lmt := NewLimiter(1, nil).
+			SetIPLookup(limiter.IPLookup{Name: "RemoteAddr"}).
+			SetHeader("X-Access-Token", []string{"abc123"})
+		lmt.RemoveHeader("X-Access-Token")
+
+		if _, found := lmt.GetHeaders()["X-Access-Token"]; found {
+			t.Errorf("Removed header should not be present. Headers: %v", lmt.GetHeaders())
+		}
+
+		// Same state as never setting the header: every request is limited
+		// by IP and path only, with no per-token bucket.
+		for _, token := range []string{"", "abc123", "some-other-token"} {
+			req := newRequest()
+			if token != "" {
+				req.Header.Set("X-Access-Token", token)
+			}
+			if ShouldSkipLimiter(lmt, req) {
+				t.Errorf("Request with token %q should be limited after RemoveHeader", token)
+			}
+			if keys := BuildKeys(lmt, req); len(keys) != 1 || len(keys[0]) != 3 {
+				t.Errorf("Keys should not contain the removed header. Keys: %v", keys)
+			}
+		}
+	})
+
+	t.Run("RemoveHeaderEntriesLastEntry", func(t *testing.T) {
+		lmt := NewLimiter(1, nil).
+			SetIPLookup(limiter.IPLookup{Name: "RemoteAddr"}).
+			SetHeader("X-Access-Token", []string{"abc123"})
+		lmt.RemoveHeaderEntries("X-Access-Token", []string{"abc123"})
+
+		if _, found := lmt.GetHeaders()["X-Access-Token"]; found {
+			t.Errorf("Header with no entries left should not be present. Headers: %v", lmt.GetHeaders())
+		}
+
+		req := newRequest()
+		if ShouldSkipLimiter(lmt, req) {
+			t.Errorf("Request without the header should be limited after removing the last header entry")
+		}
+		req.Header.Set("X-Access-Token", "some-other-token")
+		if keys := BuildKeys(lmt, req); len(keys) != 1 || len(keys[0]) != 3 {
+			t.Errorf("Keys should not contain the header. Keys: %v", keys)
+		}
+	})
+
+	t.Run("RemoveContextValue", func(t *testing.T) {
+		lmt := NewLimiter(1, nil).
+			SetIPLookup(limiter.IPLookup{Name: "RemoteAddr"}).
+			SetContextValue("access-level", []string{"basic"})
+		lmt.RemoveContextValue("access-level")
+
+		if _, found := lmt.GetContextValues()["access-level"]; found {
+			t.Errorf("Removed context value should not be present. ContextValues: %v", lmt.GetContextValues())
+		}
+
+		req := newRequest()
+		if ShouldSkipLimiter(lmt, req) {
+			t.Errorf("Request without the context value should be limited after RemoveContextValue")
+		}
+		//nolint:revive,staticcheck // limiter.SetContextValue requires string as a key
+		req = req.WithContext(context.WithValue(req.Context(), "access-level", "premium"))
+		if keys := BuildKeys(lmt, req); len(keys) != 1 || len(keys[0]) != 3 {
+			t.Errorf("Keys should not contain the removed context value. Keys: %v", keys)
+		}
+	})
+
+	t.Run("RemoveContextValuesEntriesLastEntry", func(t *testing.T) {
+		lmt := NewLimiter(1, nil).
+			SetIPLookup(limiter.IPLookup{Name: "RemoteAddr"}).
+			SetContextValue("access-level", []string{"basic"})
+		lmt.RemoveContextValuesEntries("access-level", []string{"basic"})
+
+		if _, found := lmt.GetContextValues()["access-level"]; found {
+			t.Errorf("Context value with no entries left should not be present. ContextValues: %v", lmt.GetContextValues())
+		}
+
+		req := newRequest()
+		if ShouldSkipLimiter(lmt, req) {
+			t.Errorf("Request without the context value should be limited after removing the last entry")
+		}
+		//nolint:revive,staticcheck // limiter.SetContextValue requires string as a key
+		req = req.WithContext(context.WithValue(req.Context(), "access-level", "premium"))
+		if keys := BuildKeys(lmt, req); len(keys) != 1 || len(keys[0]) != 3 {
+			t.Errorf("Keys should not contain the context value. Keys: %v", keys)
+		}
+	})
+
+	// An explicitly empty entry list still means "limit any value", and
+	// removing entries that were never set must not clear that filter.
+	t.Run("ExplicitEmptyListStillLimitsAnyValue", func(t *testing.T) {
+		lmt := NewLimiter(1, nil).
+			SetIPLookup(limiter.IPLookup{Name: "RemoteAddr"}).
+			SetHeader("X-Access-Token", []string{})
+		lmt.RemoveHeaderEntries("X-Access-Token", []string{"never-set"})
+
+		req := newRequest()
+		req.Header.Set("X-Access-Token", "some-other-token")
+		if ShouldSkipLimiter(lmt, req) {
+			t.Errorf("Explicitly empty header entry list should limit any value")
+		}
+	})
+}

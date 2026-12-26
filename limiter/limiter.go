@@ -476,31 +476,36 @@ func (l *Limiter) GetHeader(header string) []string {
 }
 
 // RemoveHeader is thread-safe way of removing entries of 1 HTTP header.
+// The header filter itself is removed, returning the limiter to the state it
+// had before the header was set. Leaving the header behind with no entries
+// would instead limit any value of the header, each in its own bucket,
+// because an empty entry list means "limit any value".
 func (l *Limiter) RemoveHeader(header string) *Limiter {
-	ttl := l.GetHeaderEntryExpirationTTL()
-	if ttl <= 0 {
-		ttl = l.generalExpirableOptions.DefaultExpirationTTL
-	}
-
 	l.Lock()
-	l.headers[header] = cache.NewCache[string, bool]().WithTTL(ttl)
+	delete(l.headers, header)
 	l.Unlock()
 
 	return l
 }
 
 // RemoveHeaderEntries is thread-safe way of removing new entries to 1 HTTP header rule.
+// Removing the last entry removes the header filter itself, for the same
+// reason as RemoveHeader. An explicitly empty entry list is left alone.
 func (l *Limiter) RemoveHeaderEntries(header string, entriesForRemoval []string) *Limiter {
-	l.RLock()
-	entries, found := l.headers[header]
-	l.RUnlock()
+	l.Lock()
+	defer l.Unlock()
 
+	entries, found := l.headers[header]
 	if !found {
 		return l
 	}
 
+	hadEntries := len(entries.Keys()) > 0
 	for _, toBeRemoved := range entriesForRemoval {
 		entries.Invalidate(toBeRemoved)
+	}
+	if hadEntries && len(entries.Keys()) == 0 {
+		delete(l.headers, header)
 	}
 
 	return l
@@ -573,31 +578,37 @@ func (l *Limiter) GetContextValue(contextValue string) []string {
 }
 
 // RemoveContextValue is thread-safe way of removing entries of 1 Context value.
+// The context value filter itself is removed, returning the limiter to the
+// state it had before the context value was set. Leaving it behind with no
+// entries would instead limit any value, each in its own bucket, because an
+// empty entry list means "limit any value".
 func (l *Limiter) RemoveContextValue(contextValue string) *Limiter {
-	ttl := l.GetContextValueEntryExpirationTTL()
-	if ttl <= 0 {
-		ttl = l.generalExpirableOptions.DefaultExpirationTTL
-	}
-
 	l.Lock()
-	l.contextValues[contextValue] = cache.NewCache[string, bool]().WithTTL(ttl)
+	delete(l.contextValues, contextValue)
 	l.Unlock()
 
 	return l
 }
 
 // RemoveContextValuesEntries is thread-safe way of removing entries to a ContextValue.
+// Removing the last entry removes the context value filter itself, for the
+// same reason as RemoveContextValue. An explicitly empty entry list is left
+// alone.
 func (l *Limiter) RemoveContextValuesEntries(contextValue string, entriesForRemoval []string) *Limiter {
-	l.RLock()
-	entries, found := l.contextValues[contextValue]
-	l.RUnlock()
+	l.Lock()
+	defer l.Unlock()
 
+	entries, found := l.contextValues[contextValue]
 	if !found {
 		return l
 	}
 
+	hadEntries := len(entries.Keys()) > 0
 	for _, toBeRemoved := range entriesForRemoval {
 		entries.Invalidate(toBeRemoved)
+	}
+	if hadEntries && len(entries.Keys()) == 0 {
+		delete(l.contextValues, contextValue)
 	}
 
 	return l
