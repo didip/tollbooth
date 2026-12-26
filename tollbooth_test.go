@@ -12,7 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/didip/tollbooth/v8/limiter"
+	"github.com/didip/tollbooth/v9/limiter"
 )
 
 func TestLimitByKeys(t *testing.T) {
