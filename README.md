@@ -27,6 +27,8 @@ This is a generic middleware to rate-limit HTTP requests.
 
 **v8.x.x:** Address `RemoteIP` vulnerability concern by replacing `SetIPLookups` with `SetIPLookup`, an explicit way to pick the IP address. New `HTTPMiddleware` function which is compatible with standard routers.
 
+**v9.x.x:** Removed `libstring.StringInSlice`, use `slices.Contains` instead. Requires Go 1.25 or newer. To upgrade from v8, change your imports from `github.com/didip/tollbooth/v8` to `github.com/didip/tollbooth/v9`.
+
 ## Five Minute Tutorial
 
 ```go
