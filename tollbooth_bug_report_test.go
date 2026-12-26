@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/didip/tollbooth/v8/limiter"
@@ -12,49 +13,51 @@ import (
 
 // See: https://github.com/didip/tollbooth/issues/48
 func Test_Issue48_RequestTerminatedEvenOnLowVolumeOnSameIP(t *testing.T) {
-	// The issue seen by the reporter is that the limiter slowly "leaks", causing requests
-	// to fail after a prolonged period of continuous usage. Try to model that here.
-	//
-	// Report stated that a constant 2 requests per second over several minutes would cause
-	// a limit of 2/req/sec to start returning 429.
+	synctest.Test(t, func(t *testing.T) {
+		// The issue seen by the reporter is that the limiter slowly "leaks", causing requests
+		// to fail after a prolonged period of continuous usage. Try to model that here.
+		//
+		// Report stated that a constant 2 requests per second over several minutes would cause
+		// a limit of 2/req/sec to start returning 429.
 
-	requestsPerSecond := float64(2)
+		requestsPerSecond := float64(2)
 
-	lmt := NewLimiter(requestsPerSecond, nil)
-	lmt.SetMethods([]string{"GET"})
+		lmt := NewLimiter(requestsPerSecond, nil)
+		lmt.SetMethods([]string{"GET"})
 
-	limitReachedCounter := 0
-	lmt.SetOnLimitReached(func(http.ResponseWriter, *http.Request) { limitReachedCounter++ })
+		limitReachedCounter := 0
+		lmt.SetOnLimitReached(func(http.ResponseWriter, *http.Request) { limitReachedCounter++ })
 
-	handler := LimitHandler(lmt, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Write([]byte(`hello world`))
-	}))
+		handler := LimitHandler(lmt, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Write([]byte(`hello world`))
+		}))
 
-	timeout := time.After(1 * time.Second)
-	start := time.Now()
+		timeout := time.After(1 * time.Second)
+		start := time.Now()
 
-	// Create the HTTP request
-	req, _ := http.NewRequest("GET", "/doesntmatter", nil)
-	req.RemoteAddr = "127.0.0.1"
+		// Create the HTTP request
+		req, _ := http.NewRequest("GET", "/doesntmatter", nil)
+		req.RemoteAddr = "127.0.0.1"
 
-Top:
-	for {
-		select {
-		case <-timeout:
-			break Top
-		case <-time.After(500 * time.Millisecond):
-			rr := httptest.NewRecorder()
-			handler.ServeHTTP(rr, req)
+	Top:
+		for {
+			select {
+			case <-timeout:
+				break Top
+			case <-time.After(500 * time.Millisecond):
+				rr := httptest.NewRecorder()
+				handler.ServeHTTP(rr, req)
 
-			if rr.Code != http.StatusOK {
-				t.Fatalf("Should be able to handle %v reqs/second. HTTP status: %v. Expected HTTP status: %v. Failed in %v seconds. limitReachedCounter: %d", requestsPerSecond, rr.Code, http.StatusOK, time.Since(start).Seconds(), limitReachedCounter)
+				if rr.Code != http.StatusOK {
+					t.Fatalf("Should be able to handle %v reqs/second. HTTP status: %v. Expected HTTP status: %v. Failed in %v seconds. limitReachedCounter: %d", requestsPerSecond, rr.Code, http.StatusOK, time.Since(start).Seconds(), limitReachedCounter)
+				}
 			}
 		}
-	}
 
-	if limitReachedCounter > 0 {
-		t.Fatalf("We should never reached the limit, the counter should be 0. limitReachedCounter: %v", limitReachedCounter)
-	}
+		if limitReachedCounter > 0 {
+			t.Fatalf("We should never reached the limit, the counter should be 0. limitReachedCounter: %v", limitReachedCounter)
+		}
+	})
 }
 
 var issue66HeaderKey = "X-Customer-ID"
@@ -123,7 +126,7 @@ Expected to receive: %v status code. Got: %v`,
 	request3, _ := http.NewRequest("POST", testServer.URL, nil)
 	request3.Header.Add(issue66HeaderKey, "777")
 
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		response, _ := client.Do(request3)
 
 		if response.StatusCode != http.StatusOK {
@@ -158,7 +161,7 @@ func Test_Issue91_BrokenSetMethod_DontBlockGet(t *testing.T) {
 
 	// We should never reach the limit because we are sending 10 GET requests and
 	// we are only limiting POST requests.
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		start := time.Now()
 
 		rr := httptest.NewRecorder()
@@ -200,7 +203,7 @@ func Test_Issue91_BrokenSetMethod_BlockPost(t *testing.T) {
 
 	// We should reach the limit because we are sending 2 POST requests and
 	// our limiter is 1 POST per second.
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		rr := httptest.NewRecorder()
 		handler.ServeHTTP(rr, req)
 	}

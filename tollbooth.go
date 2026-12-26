@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/didip/tollbooth/v8/errors"
@@ -83,7 +84,7 @@ func ShouldSkipLimiter(lmt *limiter.Limiter, r *http.Request) bool {
 	if lmtMethodsIsSet {
 		// If request does not contain all of the methods in limiter,
 		// skip limiter
-		requestMethodDefinedInLimiter := libstring.StringInSlice(lmtMethods, r.Method)
+		requestMethodDefinedInLimiter := slices.Contains(lmtMethods, r.Method)
 
 		if !requestMethodDefinedInLimiter {
 			return true
@@ -190,7 +191,7 @@ func ShouldSkipLimiter(lmt *limiter.Limiter, r *http.Request) bool {
 		requestAuthUsernameDefinedInLimiter := false
 
 		username, _, ok := r.BasicAuth()
-		if ok && libstring.StringInSlice(lmtBasicAuthUsers, username) {
+		if ok && slices.Contains(lmtBasicAuthUsers, username) {
 			requestAuthUsernameDefinedInLimiter = true
 		}
 
@@ -222,7 +223,7 @@ func BuildKeys(lmt *limiter.Limiter, r *http.Request) [][]string {
 	usernameToLimit := ""
 	if lmtBasicAuthUsersIsSet {
 		username, _, ok := r.BasicAuth()
-		if ok && libstring.StringInSlice(lmtBasicAuthUsers, username) {
+		if ok && slices.Contains(lmtBasicAuthUsers, username) {
 			usernameToLimit = username
 		}
 	}
