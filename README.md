@@ -1,4 +1,4 @@
-[![GoDoc](https://godoc.org/github.com/didip/tollbooth?status.svg)](http://godoc.org/github.com/didip/tollbooth)
+[![Go Reference](https://pkg.go.dev/badge/github.com/didip/tollbooth/v9.svg)](https://pkg.go.dev/github.com/didip/tollbooth/v9)
 [![license](http://img.shields.io/badge/license-MIT-red.svg?style=flat)](https://raw.githubusercontent.com/didip/tollbooth/master/LICENSE)
 
 ## Tollbooth
@@ -35,7 +35,8 @@ package main
 import (
 	"net/http"
 
-	"github.com/didip/tollbooth/v8/limiter"
+	"github.com/didip/tollbooth/v9"
+	"github.com/didip/tollbooth/v9/limiter"
 )
 
 func HelloHandler(w http.ResponseWriter, req *http.Request) {
@@ -70,8 +71,8 @@ func main() {
     import (
         "time"
 
-        "github.com/didip/tollbooth/v8"
-        "github.com/didip/tollbooth/v8/limiter"
+        "github.com/didip/tollbooth/v9"
+        "github.com/didip/tollbooth/v9/limiter"
     )
 
     lmt := tollbooth.NewLimiter(1, nil)

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/didip/tollbooth/v8/limiter"
+	"github.com/didip/tollbooth/v9/limiter"
 )
 
 // StringInSlice finds needle in a slice of strings.

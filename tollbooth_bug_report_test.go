@@ -8,7 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/didip/tollbooth/v8/limiter"
+	"github.com/didip/tollbooth/v9/limiter"
 )
 
 // See: https://github.com/didip/tollbooth/issues/48

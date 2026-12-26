@@ -1,4 +1,4 @@
-module github.com/didip/tollbooth/v8
+module github.com/didip/tollbooth/v9
 
 go 1.25.0
 
